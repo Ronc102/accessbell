@@ -174,6 +174,81 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+// ─── Owner Profile Creator for Super Admin ──────────────────────────
+function OwnerProfileCreator({ ownerId, onProfileCreated }: { ownerId: string; onProfileCreated: () => void }) {
+  const [fullName, setFullName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [showForm, setShowForm] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fullName.trim()) {
+      alert("נא למלא שם מלא");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.from("profiles").insert({
+        id: ownerId,
+        email: "",
+        role: "store_admin",
+        full_name: fullName.trim(),
+        status: "active",
+      });
+      if (error) throw error;
+      alert("הפרופיל נוצר בהצלחה!");
+      onProfileCreated();
+    } catch (err: any) {
+      alert("שגיאה ביצירת הפרופיל: " + err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!showForm) {
+    return (
+      <div className="flex justify-end mt-1">
+        <button
+          onClick={() => setShowForm(true)}
+          className="text-[10px] bg-teal-600 hover:bg-teal-700 text-white px-2 py-0.5 rounded-lg font-bold transition-all shrink-0"
+        >
+          צור פרופיל לבעלים
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-2 mt-2 p-3 bg-white rounded-xl border border-teal-200 text-right w-full">
+      <p className="text-[11px] font-bold text-gray-700">הזן שם הבעלים:</p>
+      <input
+        type="text"
+        placeholder="שם מלא (פרטי ומשפחה)"
+        value={fullName}
+        onChange={(e) => setFullName(e.target.value)}
+        required
+        className="w-full py-1.5 px-2.5 text-xs rounded-lg border border-gray-200 focus:outline-none focus:border-teal-500 text-right"
+      />
+      <div className="flex gap-2 justify-end">
+        <button
+          type="button"
+          onClick={() => setShowForm(false)}
+          className="py-1 px-2.5 text-[10px] rounded bg-gray-100 text-gray-600 font-bold hover:bg-gray-200"
+        >
+          ביטול
+        </button>
+        <button
+          type="submit"
+          disabled={submitting}
+          className="py-1 px-3 text-[10px] rounded bg-teal-600 text-white font-bold hover:bg-teal-700 disabled:opacity-50"
+        >
+          {submitting ? "שומר..." : "שמור"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // ─── Home Page ─────────────────────────────────────────────────────
 // ─── Home Page ─────────────────────────────────────────────────────
 function HomePage({
@@ -483,14 +558,17 @@ function HomePage({
     }
   };
 
-  const filteredBusinesses = businesses.filter(biz => 
-    biz.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
+  const filteredBusinesses = businesses.filter(biz =>
+    biz.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
     biz.address.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const filteredProfiles = profiles.filter(p => 
+  const filteredProfiles = profiles.filter(p =>
     p.status !== "deleted" &&
-    p.email?.toLowerCase().includes(userSearchTerm.toLowerCase())
+    (
+      (p.email || "").toLowerCase().includes(userSearchTerm.toLowerCase()) ||
+      (p.full_name || "").toLowerCase().includes(userSearchTerm.toLowerCase())
+    )
   );
 
   return (
@@ -500,7 +578,7 @@ function HomePage({
         {/* Decorative blur elements */}
         <div className="absolute -left-10 -top-10 w-48 h-48 rounded-full bg-teal-500/20 blur-2xl pointer-events-none"></div>
         <div className="absolute -right-10 -bottom-10 w-48 h-48 rounded-full bg-cyan-500/20 blur-2xl pointer-events-none"></div>
-        
+
         <div className="relative z-10 flex flex-col md:flex-row md:items-center md:justify-between gap-6">
           <div className="flex-1">
             <h1 className="text-3xl sm:text-4xl font-extrabold mb-2 bg-clip-text bg-gradient-to-r from-white to-teal-100">
@@ -508,7 +586,7 @@ function HomePage({
             </h1>
             <p className="text-teal-100/90 text-base sm:text-lg max-w-xl font-medium leading-relaxed mb-4">
               שלום, <span className="font-bold text-white">{session?.user?.email?.split('@')[0]}</span>.
-              {isSuperAdmin 
+              {isSuperAdmin
                 ? "ברוך הבא למערכת הניהול המרכזית של AccessBell."
                 : `יש לך ${businesses.length} עסקים פעילים במערכת.`
               }
@@ -528,7 +606,7 @@ function HomePage({
               </div>
             )}
           </div>
-          
+
           <div className="flex shrink-0">
             <button
               onClick={() => setShowAddForm(!showAddForm)}
@@ -548,7 +626,7 @@ function HomePage({
             className={`py-3 px-5 font-bold text-lg border-b-4 transition-all focus:outline-none ${activeSubTab === "stores"
               ? "border-teal-600 text-teal-700 font-extrabold"
               : "border-transparent text-gray-400 hover:text-teal-600"
-            }`}
+              }`}
           >
             ניהול עסקים
           </button>
@@ -557,7 +635,7 @@ function HomePage({
             className={`py-3 px-5 font-bold text-lg border-b-4 transition-all focus:outline-none ${activeSubTab === "users"
               ? "border-teal-600 text-teal-700 font-extrabold"
               : "border-transparent text-gray-400 hover:text-teal-600"
-            }`}
+              }`}
           >
             ניהול משתמשים
           </button>
@@ -576,582 +654,592 @@ function HomePage({
         </div>
       )}
 
-    {/* Add Business Form */ }
-  {
-    showAddForm && (
-      <div className="w-full bg-white rounded-3xl shadow-xl border border-gray-150 p-6 sm:p-8 mb-8 text-right animate-fade-in">
-        <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-6 flex-row-reverse">
-          <h3 className="text-2xl font-extrabold text-gray-800">
-            {isSuperAdmin ? "הוספת עסק חדש למערכת" : "הקמת דף עסק חדש"}
-          </h3>
-          <button
-            onClick={() => setShowAddForm(false)}
-            className="text-gray-400 hover:text-gray-600 font-bold"
-          >
-            ביטול
-          </button>
-        </div>
-
-        <form onSubmit={handleAddStore} className="flex flex-col gap-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {/* Basic Fields */}
-            <div className="flex flex-col gap-4">
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-name">שם העסק *</label>
-                <input
-                  id="add-biz-name"
-                  type="text"
-                  required
-                  value={addName}
-                  onChange={(e) => setAddName(e.target.value)}
-                  className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right font-medium"
-                  placeholder="לדוגמה: קפה נגיש"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-address">כתובת העסק *</label>
-                <input
-                  id="add-biz-address"
-                  type="text"
-                  required
-                  value={addAddress}
-                  onChange={(e) => setAddAddress(e.target.value)}
-                  className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right"
-                  placeholder="לדוגמה: הרצל 10, תל אביב"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-phone">טלפון ליצירת קשר</label>
-                <input
-                  id="add-biz-phone"
-                  type="tel"
-                  value={addPhone}
-                  onChange={(e) => setAddPhone(e.target.value)}
-                  className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-left"
-                  dir="ltr"
-                  placeholder="054-1234567"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-note">הנחיות נגישות למבקר</label>
-                <textarea
-                  id="add-biz-note"
-                  value={addNote}
-                  onChange={(e) => setAddNote(e.target.value)}
-                  className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all resize-none text-right font-medium"
-                  rows={3}
-                  placeholder="הסבר קצר על הנגישות (לדוגמה: יש רמפה בכניסה, שירותים נגישים מאחור)."
-                />
-              </div>
+      {/* Add Business Form */}
+      {
+        showAddForm && (
+          <div className="w-full bg-white rounded-3xl shadow-xl border border-gray-150 p-6 sm:p-8 mb-8 text-right animate-fade-in">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-6 flex-row-reverse">
+              <h3 className="text-2xl font-extrabold text-gray-800">
+                {isSuperAdmin ? "הוספת עסק חדש למערכת" : "הקמת דף עסק חדש"}
+              </h3>
+              <button
+                onClick={() => setShowAddForm(false)}
+                className="text-gray-400 hover:text-gray-600 font-bold"
+              >
+                ביטול
+              </button>
             </div>
 
-            {/* Services Configuration */}
-            <div className="bg-gray-50/60 border border-gray-200/80 rounded-3xl p-5 sm:p-6 overflow-y-auto max-h-[380px]">
-              <h4 className="font-extrabold text-gray-800 mb-4 text-base">שירותי עזרה לבחירה:</h4>
-              <div className="flex flex-col gap-5">
-                {CATEGORIES.map((cat) => {
-                  const catServices = HELP_SERVICES.filter((s) => s.category === cat.key);
-                  if (catServices.length === 0) return null;
+            <form onSubmit={handleAddStore} className="flex flex-col gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {/* Basic Fields */}
+                <div className="flex flex-col gap-4">
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-name">שם העסק *</label>
+                    <input
+                      id="add-biz-name"
+                      type="text"
+                      required
+                      value={addName}
+                      onChange={(e) => setAddName(e.target.value)}
+                      className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right font-medium"
+                      placeholder="לדוגמה: קפה נגיש"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-address">כתובת העסק *</label>
+                    <input
+                      id="add-biz-address"
+                      type="text"
+                      required
+                      value={addAddress}
+                      onChange={(e) => setAddAddress(e.target.value)}
+                      className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right"
+                      placeholder="לדוגמה: הרצל 10, תל אביב"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-phone">טלפון ליצירת קשר</label>
+                    <input
+                      id="add-biz-phone"
+                      type="tel"
+                      value={addPhone}
+                      onChange={(e) => setAddPhone(e.target.value)}
+                      className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-left"
+                      dir="ltr"
+                      placeholder="054-1234567"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-bold text-gray-700 mb-1.5" htmlFor="add-biz-note">הנחיות נגישות למבקר</label>
+                    <textarea
+                      id="add-biz-note"
+                      value={addNote}
+                      onChange={(e) => setAddNote(e.target.value)}
+                      className="w-full py-3 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all resize-none text-right font-medium"
+                      rows={3}
+                      placeholder="הסבר קצר על הנגישות (לדוגמה: יש רמפה בכניסה, שירותים נגישים מאחור)."
+                    />
+                  </div>
+                </div>
+
+                {/* Services Configuration */}
+                <div className="bg-gray-50/60 border border-gray-200/80 rounded-3xl p-5 sm:p-6 overflow-y-auto max-h-[380px]">
+                  <h4 className="font-extrabold text-gray-800 mb-4 text-base">שירותי עזרה לבחירה:</h4>
+                  <div className="flex flex-col gap-5">
+                    {CATEGORIES.map((cat) => {
+                      const catServices = HELP_SERVICES.filter((s) => s.category === cat.key);
+                      if (catServices.length === 0) return null;
+
+                      return (
+                        <div key={cat.key} className="border-b border-gray-150 pb-4 last:border-0 last:pb-0">
+                          <p className="font-extrabold text-teal-700 text-sm mb-2.5">{cat.label}</p>
+                          <div className="flex flex-col gap-2">
+                            {catServices.map((svc) => {
+                              const isMandatory = svc.isMandatory;
+                              const isChecked = isMandatory ? true : addServices.includes(svc.id);
+                              return (
+                                <label
+                                  key={svc.id}
+                                  className={`flex items-center gap-2.5 text-sm justify-start flex-row-reverse select-none font-semibold p-1.5 rounded-xl transition-colors ${isMandatory
+                                    ? "text-gray-400 bg-gray-100/50 cursor-not-allowed"
+                                    : "text-gray-700 cursor-pointer hover:bg-white hover:text-teal-700"
+                                    }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isMandatory}
+                                    onChange={(e) => {
+                                      if (isMandatory) return;
+                                      if (e.target.checked) {
+                                        setAddServices([...addServices, svc.id]);
+                                      } else {
+                                        setAddServices(addServices.filter((id) => id !== svc.id));
+                                      }
+                                    }}
+                                    className="w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer disabled:opacity-60"
+                                  />
+                                  <span className="flex-1 text-right flex items-center justify-between flex-row-reverse">
+                                    {isMandatory && (
+                                      <span className="bg-teal-50 text-teal-700 text-[10px] px-2 py-0.5 rounded-full font-bold border border-teal-100 mr-2 shrink-0">
+                                        חובה
+                                      </span>
+                                    )}
+                                    <span className="truncate">{svc.label}</span>
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex gap-3 justify-end border-t border-gray-100 pt-4 mt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="px-6 py-3 rounded-2xl bg-gray-100 text-gray-600 font-extrabold hover:bg-gray-200 transition-all text-base active:scale-95"
+                >
+                  ביטול
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-8 py-3 rounded-2xl bg-teal-600 text-white font-extrabold hover:bg-teal-700 transition-all disabled:opacity-50 text-base shadow-md hover:shadow-lg active:scale-95"
+                >
+                  {submitting ? "שומר..." : "צור עסק והפעל דף"}
+                </button>
+              </div>
+              {addSuccess && (
+                <div className="flex items-center gap-2 text-emerald-600 font-bold text-lg justify-center mt-2 animate-bounce">
+                  <span>העסק נוסף בהצלחה!</span>
+                  <CheckCircle size={22} />
+                </div>
+              )}
+            </form>
+          </div>
+        )
+      }
+
+      {
+        error && (
+          <div className="bg-red-50 border border-red-200 rounded-3xl p-5 mb-6 text-red-800 text-right max-w-md w-full shadow-sm flex items-start gap-3">
+            <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={24} />
+            <div>
+              <span className="font-extrabold text-lg block mb-1">שגיאה בטעינת המידע</span>
+              <p className="text-sm text-gray-700">{error}</p>
+            </div>
+          </div>
+        )
+      }
+
+      {
+        loading ? (
+          <div className="flex flex-col items-center py-20">
+            <Clock size={40} className="animate-spin text-teal-600 mb-3" />
+            <p className="text-gray-500 font-semibold">טוען עסקים...</p>
+          </div>
+        ) : activeSubTab === "stores" ? (
+          <div className="w-full mb-8">
+            <div className="flex items-center justify-between mb-6 flex-row-reverse">
+              <h3 className="text-2xl font-extrabold text-gray-800">
+                {isSuperAdmin ? "כל העסקים הרשומים במערכת" : "העסקים שלי"}
+              </h3>
+              <span className="text-sm text-gray-400 bg-gray-50 border border-gray-150 px-3 py-1 rounded-full font-bold">
+                סה"כ: {businesses.length}
+              </span>
+            </div>
+
+            {businesses.length === 0 ? (
+              <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-12 text-center max-w-md mx-auto">
+                <Store size={48} className="mx-auto text-gray-300 mb-4" />
+                <p className="text-xl text-gray-400 font-bold mb-4">אין עסקים רשומים כרגע</p>
+                <button
+                  onClick={() => setShowAddForm(true)}
+                  className="px-5 py-2.5 bg-teal-55 text-teal-700 hover:bg-teal-100 rounded-xl font-bold transition-all"
+                >
+                  לחץ כאן כדי להוסיף עסק
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {filteredBusinesses.map((biz) => {
+                  const isEditing = editingStoreId === biz.id;
+
+                  if (isEditing) {
+                    return (
+                      <div key={biz.id} className="bg-white rounded-3xl shadow-lg border-2 border-teal-500 p-6 text-right transition-all animate-fade-in col-span-1 md:col-span-2 max-w-2xl mx-auto w-full">
+                        <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-5 flex-row-reverse">
+                          <h4 className="text-xl font-extrabold text-teal-700">עריכת פרטי העסק #{biz.id}</h4>
+                          <button
+                            type="button"
+                            onClick={handleCancelEdit}
+                            className="text-gray-400 hover:text-gray-600 font-bold"
+                          >
+                            ביטול
+                          </button>
+                        </div>
+
+                        <form onSubmit={handleUpdateStore} className="flex flex-col gap-4">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div className="flex flex-col gap-3">
+                              <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-name-${biz.id}`}>שם העסק</label>
+                                <input
+                                  id={`edit-name-${biz.id}`}
+                                  type="text"
+                                  required
+                                  value={editName}
+                                  onChange={(e) => setEditName(e.target.value)}
+                                  className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-right font-medium"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-address-${biz.id}`}>כתובת</label>
+                                <input
+                                  id={`edit-address-${biz.id}`}
+                                  type="text"
+                                  required
+                                  value={editAddress}
+                                  onChange={(e) => setEditAddress(e.target.value)}
+                                  className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-right"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-phone-${biz.id}`}>טלפון</label>
+                                <input
+                                  id={`edit-phone-${biz.id}`}
+                                  type="tel"
+                                  value={editPhone}
+                                  onChange={(e) => setEditPhone(e.target.value)}
+                                  className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-left"
+                                  dir="ltr"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-note-${biz.id}`}>הנחיות נגישות</label>
+                                <textarea
+                                  id={`edit-note-${biz.id}`}
+                                  value={editNote}
+                                  onChange={(e) => setEditNote(e.target.value)}
+                                  className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all resize-none text-right font-medium"
+                                  rows={3}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 overflow-y-auto max-h-[300px]">
+                              <h4 className="font-bold text-gray-800 mb-3 text-sm">שירותי עזרה:</h4>
+                              <div className="flex flex-col gap-4">
+                                {CATEGORIES.map((cat) => {
+                                  const catServices = HELP_SERVICES.filter((s) => s.category === cat.key);
+                                  if (catServices.length === 0) return null;
+
+                                  return (
+                                    <div key={cat.key} className="border-b border-gray-150 last:border-0 pb-3 last:pb-0">
+                                      <p className="font-bold text-teal-700 text-xs mb-2">{cat.label}</p>
+                                      <div className="flex flex-col gap-1.5">
+                                        {catServices.map((svc) => {
+                                          const isMandatory = svc.isMandatory;
+                                          const isChecked = isMandatory ? true : editServices.includes(svc.id);
+                                          return (
+                                            <label
+                                              key={svc.id}
+                                              className={`flex items-center gap-2 text-xs justify-start flex-row-reverse select-none font-semibold p-1 rounded hover:bg-white transition-colors ${isMandatory ? "text-gray-400 cursor-not-allowed" : "text-gray-700 cursor-pointer"
+                                                }`}
+                                            >
+                                              <input
+                                                type="checkbox"
+                                                checked={isChecked}
+                                                disabled={isMandatory}
+                                                onChange={(e) => {
+                                                  if (isMandatory) return;
+                                                  if (e.target.checked) {
+                                                    setEditServices([...editServices, svc.id]);
+                                                  } else {
+                                                    setEditServices(editServices.filter((id) => id !== svc.id));
+                                                  }
+                                                }}
+                                                className="w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
+                                              />
+                                              <span className="flex-1 text-right flex items-center justify-between flex-row-reverse">
+                                                {isMandatory && (
+                                                  <span className="bg-teal-50 text-teal-700 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
+                                                    חובה
+                                                  </span>
+                                                )}
+                                                <span>{svc.label}</span>
+                                              </span>
+                                            </label>
+                                          );
+                                        })}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex gap-2 justify-end mt-2">
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              className="py-2.5 px-4 rounded-xl bg-gray-100 text-gray-600 font-bold hover:bg-gray-200 transition-all text-sm"
+                            >
+                              ביטול
+                            </button>
+                            <button
+                              type="submit"
+                              disabled={submitting}
+                              className="py-2.5 px-6 rounded-xl bg-teal-600 text-white font-bold hover:bg-teal-700 transition-all text-sm shadow-sm"
+                            >
+                              {submitting ? "שומר..." : "שמור שינויים"}
+                            </button>
+                          </div>
+                          {editSuccess && (
+                            <div className="flex items-center gap-1.5 text-emerald-600 font-bold text-base justify-center mt-2 animate-bounce">
+                              <span>השינויים נשמרו!</span>
+                              <CheckCircle size={18} />
+                            </div>
+                          )}
+                        </form>
+                      </div>
+                    );
+                  }
 
                   return (
-                    <div key={cat.key} className="border-b border-gray-150 pb-4 last:border-0 last:pb-0">
-                      <p className="font-extrabold text-teal-700 text-sm mb-2.5">{cat.label}</p>
-                      <div className="flex flex-col gap-2">
-                        {catServices.map((svc) => {
-                          const isMandatory = svc.isMandatory;
-                          const isChecked = isMandatory ? true : addServices.includes(svc.id);
-                          return (
-                            <label
-                              key={svc.id}
-                              className={`flex items-center gap-2.5 text-sm justify-start flex-row-reverse select-none font-semibold p-1.5 rounded-xl transition-colors ${isMandatory
-                                  ? "text-gray-400 bg-gray-100/50 cursor-not-allowed"
-                                  : "text-gray-700 cursor-pointer hover:bg-white hover:text-teal-700"
-                                }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={isChecked}
-                                disabled={isMandatory}
-                                onChange={(e) => {
-                                  if (isMandatory) return;
-                                  if (e.target.checked) {
-                                    setAddServices([...addServices, svc.id]);
-                                  } else {
-                                    setAddServices(addServices.filter((id) => id !== svc.id));
-                                  }
-                                }}
-                                className="w-4 h-4 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer disabled:opacity-60"
-                              />
-                              <span className="flex-1 text-right flex items-center justify-between flex-row-reverse">
-                                {isMandatory && (
-                                  <span className="bg-teal-50 text-teal-700 text-[10px] px-2 py-0.5 rounded-full font-bold border border-teal-100 mr-2 shrink-0">
-                                    חובה
-                                  </span>
-                                )}
-                                <span className="truncate">{svc.label}</span>
-                              </span>
-                            </label>
-                          );
-                        })}
+                    <div key={biz.id} className="group bg-white rounded-3xl shadow-sm border border-gray-150 p-6 transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5 text-right relative flex flex-col justify-between overflow-hidden">
+                      {/* Teal top accent line */}
+                      <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-teal-500 to-cyan-500"></div>
+
+                      {/* Header */}
+                      <div>
+                        <div className="flex items-start justify-between mb-4 flex-row-reverse gap-3">
+                          <div className="flex items-center gap-2 flex-row-reverse pl-6">
+                            <p className="text-xl font-extrabold text-gray-800 leading-snug group-hover:text-teal-700 transition-colors">{biz.name}</p>
+                            <span className="text-[10px] font-mono text-gray-400 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-lg shrink-0" dir="ltr">
+                              #{biz.id}
+                            </span>
+                          </div>
+
+                          {/* Delete button (trash icon) */}
+                          <button
+                            onClick={() => handleDeleteStore(biz.id)}
+                            className="p-2 bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 rounded-xl transition-all shadow-sm shrink-0"
+                            title="מחק עסק"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+
+                        {/* Info lines */}
+                        <div className="flex flex-col gap-2.5 mb-5">
+                          {isSuperAdmin && (
+                            <div className="flex flex-col gap-1.5 mb-2.5">
+                              <div className="text-xs font-bold text-teal-850 bg-teal-50/50 border border-teal-100 rounded-2xl p-2.5 flex items-center gap-2 justify-end font-sans" dir="rtl">
+                                <span className="truncate text-right flex-1">
+                                  בעלים: {(() => {
+                                    const ownerProfile = profiles.find(p => p.id === biz.owner_id);
+                                    if (ownerProfile) {
+                                      return ownerProfile.full_name || ownerProfile.email;
+                                    }
+                                    return biz.owner_id || "אין שיוך";
+                                  })()}
+                                </span>
+
+                              </div>
+                              {biz.owner_id && !profiles.find(p => p.id === biz.owner_id) && (
+                                <OwnerProfileCreator ownerId={biz.owner_id} onProfileCreated={fetchAllProfiles} />
+                              )}
+                            </div>
+                          )}
+                          <div className="text-gray-500 text-sm flex items-center gap-2 justify-end">
+                            <span className="font-semibold">{biz.address}</span>
+                            <div className="w-7 h-7 rounded-lg bg-teal-50/60 flex items-center justify-center text-teal-600 shrink-0">
+                              <MapPin size={15} />
+                            </div>
+                          </div>
+
+                          {biz.phone && (
+                            <div className="text-gray-500 text-sm flex items-center gap-2 justify-end">
+                              <span dir="ltr" className="font-semibold">{biz.phone}</span>
+                              <div className="w-7 h-7 rounded-lg bg-teal-50/60 flex items-center justify-center text-teal-600 shrink-0">
+                                <Phone size={15} />
+                              </div>
+                            </div>
+                          )}
+
+                          {biz.accessibility_note && (
+                            <div className="bg-amber-50/60 border border-amber-100/80 rounded-2xl p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2 justify-end mt-1.5">
+                              <p className="flex-1">{biz.accessibility_note}</p>
+                              <div className="w-6 h-6 rounded-md bg-amber-100 flex items-center justify-center text-amber-700 shrink-0 mt-0.5">
+                                <Accessibility size={13} />
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex flex-col gap-2.5 border-t border-gray-100 pt-4 mt-auto">
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => onNavigate({ kind: "visitor", businessId: biz.id })}
+                            className="flex-1 py-3 rounded-2xl bg-gray-50 hover:bg-gray-100 border border-gray-250 text-gray-700 text-sm font-extrabold transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5"
+                          >
+                            <HelpCircle size={16} />
+                            <span>דף מבקר</span>
+                          </button>
+                          <button
+                            onClick={() => onNavigate({ kind: "dashboard", businessId: biz.id })}
+                            className="flex-1 py-3 rounded-2xl bg-gradient-to-l from-teal-600 to-teal-500 hover:from-teal-700 hover:to-teal-600 text-white text-sm font-extrabold shadow-sm hover:shadow transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5"
+                          >
+                            <TrendingUp size={16} />
+                            <span>לוח ניהול</span>
+                          </button>
+                        </div>
+
+                        <button
+                          onClick={() => handleStartEdit(biz)}
+                          className="w-full py-2.5 rounded-2xl bg-gray-50/30 hover:bg-gray-50 border border-gray-200 text-gray-600 hover:text-gray-800 text-xs font-bold transition-all duration-150 focus:outline-none"
+                        >
+                          ערוך פרטי עסק
+                        </button>
                       </div>
                     </div>
                   );
                 })}
               </div>
-            </div>
-          </div>
-
-          <div className="flex gap-3 justify-end border-t border-gray-100 pt-4 mt-2">
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              className="px-6 py-3 rounded-2xl bg-gray-100 text-gray-600 font-extrabold hover:bg-gray-200 transition-all text-base active:scale-95"
-            >
-              ביטול
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-8 py-3 rounded-2xl bg-teal-600 text-white font-extrabold hover:bg-teal-700 transition-all disabled:opacity-50 text-base shadow-md hover:shadow-lg active:scale-95"
-            >
-              {submitting ? "שומר..." : "צור עסק והפעל דף"}
-            </button>
-          </div>
-          {addSuccess && (
-            <div className="flex items-center gap-2 text-emerald-600 font-bold text-lg justify-center mt-2 animate-bounce">
-              <span>העסק נוסף בהצלחה!</span>
-              <CheckCircle size={22} />
-            </div>
-          )}
-        </form>
-      </div>
-    )
-  }
-
-  {
-    error && (
-      <div className="bg-red-50 border border-red-200 rounded-3xl p-5 mb-6 text-red-800 text-right max-w-md w-full shadow-sm flex items-start gap-3">
-        <AlertTriangle className="text-red-600 shrink-0 mt-0.5" size={24} />
-        <div>
-          <span className="font-extrabold text-lg block mb-1">שגיאה בטעינת המידע</span>
-          <p className="text-sm text-gray-700">{error}</p>
-        </div>
-      </div>
-    )
-  }
-
-  {
-    loading ? (
-      <div className="flex flex-col items-center py-20">
-        <Clock size={40} className="animate-spin text-teal-600 mb-3" />
-        <p className="text-gray-500 font-semibold">טוען עסקים...</p>
-      </div>
-    ) : activeSubTab === "stores" ? (
-      <div className="w-full mb-8">
-        <div className="flex items-center justify-between mb-6 flex-row-reverse">
-          <h3 className="text-2xl font-extrabold text-gray-800">
-            {isSuperAdmin ? "כל העסקים הרשומים במערכת" : "העסקים שלי"}
-          </h3>
-          <span className="text-sm text-gray-400 bg-gray-50 border border-gray-150 px-3 py-1 rounded-full font-bold">
-            סה"כ: {businesses.length}
-          </span>
-        </div>
-
-        {businesses.length === 0 ? (
-          <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-12 text-center max-w-md mx-auto">
-            <Store size={48} className="mx-auto text-gray-300 mb-4" />
-            <p className="text-xl text-gray-400 font-bold mb-4">אין עסקים רשומים כרגע</p>
-            <button
-              onClick={() => setShowAddForm(true)}
-              className="px-5 py-2.5 bg-teal-55 text-teal-700 hover:bg-teal-100 rounded-xl font-bold transition-all"
-            >
-              לחץ כאן כדי להוסיף עסק
-            </button>
+            )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {filteredBusinesses.map((biz) => {
-              const isEditing = editingStoreId === biz.id;
+          <div className="w-full mb-8">
+            {/* Search bar for Users */}
+            <div className="mb-6 max-w-md mr-auto w-full">
+              <input
+                type="text"
+                placeholder="חיפוש משתמש לפי אימייל או שם..."
+                value={userSearchTerm}
+                onChange={(e) => setUserSearchTerm(e.target.value)}
+                className="w-full py-2.5 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right font-medium"
+              />
+            </div>
 
-              if (isEditing) {
-                return (
-                  <div key={biz.id} className="bg-white rounded-3xl shadow-lg border-2 border-teal-500 p-6 text-right transition-all animate-fade-in col-span-1 md:col-span-2 max-w-2xl mx-auto w-full">
-                    <div className="flex items-center justify-between border-b border-gray-100 pb-3 mb-5 flex-row-reverse">
-                      <h4 className="text-xl font-extrabold text-teal-700">עריכת פרטי העסק #{biz.id}</h4>
-                      <button
-                        type="button"
-                        onClick={handleCancelEdit}
-                        className="text-gray-400 hover:text-gray-600 font-bold"
-                      >
-                        ביטול
-                      </button>
-                    </div>
-
-                    <form onSubmit={handleUpdateStore} className="flex flex-col gap-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="flex flex-col gap-3">
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-name-${biz.id}`}>שם העסק</label>
-                            <input
-                              id={`edit-name-${biz.id}`}
-                              type="text"
-                              required
-                              value={editName}
-                              onChange={(e) => setEditName(e.target.value)}
-                              className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-right font-medium"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-address-${biz.id}`}>כתובת</label>
-                            <input
-                              id={`edit-address-${biz.id}`}
-                              type="text"
-                              required
-                              value={editAddress}
-                              onChange={(e) => setEditAddress(e.target.value)}
-                              className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-right"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-phone-${biz.id}`}>טלפון</label>
-                            <input
-                              id={`edit-phone-${biz.id}`}
-                              type="tel"
-                              value={editPhone}
-                              onChange={(e) => setEditPhone(e.target.value)}
-                              className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all text-left"
-                              dir="ltr"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-sm font-bold text-gray-700 mb-1" htmlFor={`edit-note-${biz.id}`}>הנחיות נגישות</label>
-                            <textarea
-                              id={`edit-note-${biz.id}`}
-                              value={editNote}
-                              onChange={(e) => setEditNote(e.target.value)}
-                              className="w-full py-2.5 px-3.5 rounded-xl border border-gray-300 text-base focus:border-teal-500 focus:outline-none transition-all resize-none text-right font-medium"
-                              rows={3}
-                            />
-                          </div>
-                        </div>
-
-                        <div className="bg-gray-50 p-4 rounded-2xl border border-gray-200 overflow-y-auto max-h-[300px]">
-                          <h4 className="font-bold text-gray-800 mb-3 text-sm">שירותי עזרה:</h4>
-                          <div className="flex flex-col gap-4">
-                            {CATEGORIES.map((cat) => {
-                              const catServices = HELP_SERVICES.filter((s) => s.category === cat.key);
-                              if (catServices.length === 0) return null;
-
-                              return (
-                                <div key={cat.key} className="border-b border-gray-150 last:border-0 pb-3 last:pb-0">
-                                  <p className="font-bold text-teal-700 text-xs mb-2">{cat.label}</p>
-                                  <div className="flex flex-col gap-1.5">
-                                    {catServices.map((svc) => {
-                                      const isMandatory = svc.isMandatory;
-                                      const isChecked = isMandatory ? true : editServices.includes(svc.id);
-                                      return (
-                                        <label
-                                          key={svc.id}
-                                          className={`flex items-center gap-2 text-xs justify-start flex-row-reverse select-none font-semibold p-1 rounded hover:bg-white transition-colors ${isMandatory ? "text-gray-400 cursor-not-allowed" : "text-gray-700 cursor-pointer"
-                                            }`}
-                                        >
-                                          <input
-                                            type="checkbox"
-                                            checked={isChecked}
-                                            disabled={isMandatory}
-                                            onChange={(e) => {
-                                              if (isMandatory) return;
-                                              if (e.target.checked) {
-                                                setEditServices([...editServices, svc.id]);
-                                              } else {
-                                                setEditServices(editServices.filter((id) => id !== svc.id));
-                                              }
-                                            }}
-                                            className="w-3.5 h-3.5 rounded border-gray-300 text-teal-600 focus:ring-teal-500 cursor-pointer"
-                                          />
-                                          <span className="flex-1 text-right flex items-center justify-between flex-row-reverse">
-                                            {isMandatory && (
-                                              <span className="bg-teal-50 text-teal-700 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
-                                                חובה
-                                              </span>
-                                            )}
-                                            <span>{svc.label}</span>
-                                          </span>
-                                        </label>
-                                      );
-                                    })}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex gap-2 justify-end mt-2">
-                        <button
-                          type="button"
-                          onClick={handleCancelEdit}
-                          className="py-2.5 px-4 rounded-xl bg-gray-100 text-gray-600 font-bold hover:bg-gray-200 transition-all text-sm"
-                        >
-                          ביטול
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={submitting}
-                          className="py-2.5 px-6 rounded-xl bg-teal-600 text-white font-bold hover:bg-teal-700 transition-all text-sm shadow-sm"
-                        >
-                          {submitting ? "שומר..." : "שמור שינויים"}
-                        </button>
-                      </div>
-                      {editSuccess && (
-                        <div className="flex items-center gap-1.5 text-emerald-600 font-bold text-base justify-center mt-2 animate-bounce">
-                          <span>השינויים נשמרו!</span>
-                          <CheckCircle size={18} />
-                        </div>
-                      )}
-                    </form>
-                  </div>
-                );
-              }
-
-              return (
-                <div key={biz.id} className="group bg-white rounded-3xl shadow-sm border border-gray-150 p-6 transition-all duration-300 hover:shadow-lg hover:-translate-y-0.5 text-right relative flex flex-col justify-between overflow-hidden">
-                  {/* Teal top accent line */}
-                  <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-teal-500 to-cyan-500"></div>
-
-                  {/* Header */}
+            {profilesLoading ? (
+              <div className="flex flex-col items-center py-20 bg-white rounded-3xl border border-gray-150">
+                <Clock size={40} className="animate-spin text-teal-600 mb-3" />
+                <p className="text-gray-500 font-semibold">טוען משתמשים...</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 text-right w-full">
+                {/* Box 1: Super Admins */}
+                <div className="bg-white rounded-3xl shadow-md border-2 border-gray-150 p-8 flex flex-col justify-between">
                   <div>
-                    <div className="flex items-start justify-between mb-4 flex-row-reverse gap-3">
-                      <div className="flex items-center gap-2 flex-row-reverse pl-6">
-                        <p className="text-xl font-extrabold text-gray-800 leading-snug group-hover:text-teal-700 transition-colors">{biz.name}</p>
-                        <span className="text-[10px] font-mono text-gray-400 bg-gray-50 border border-gray-100 px-2 py-0.5 rounded-lg shrink-0" dir="ltr">
-                          #{biz.id}
-                        </span>
-                      </div>
-
-                      {/* Delete button (trash icon) */}
-                      <button
-                        onClick={() => handleDeleteStore(biz.id)}
-                        className="p-2 bg-red-50 hover:bg-red-100 text-red-500 hover:text-red-700 rounded-xl transition-all shadow-sm shrink-0"
-                        title="מחק עסק"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                    <div className="flex items-center justify-between border-b-2 border-gray-150 pb-5 mb-5 flex-row-reverse">
+                      <h3 className="text-2xl font-black text-gray-900">מנהלי על</h3>
+                      <span className="text-sm font-black bg-red-50 text-red-750 border-2 border-red-200 px-3 py-1 rounded-full">
+                        סה"כ: {filteredProfiles.filter((p: any) => p.role === "super_admin").length}
+                      </span>
                     </div>
 
-                    {/* Info lines */}
-                    <div className="flex flex-col gap-2.5 mb-5">
-                      {isSuperAdmin && (
-                        <div className="text-xs font-bold text-teal-850 bg-teal-50/50 border border-teal-100 rounded-2xl p-2.5 flex items-center gap-2 justify-end mb-1 font-sans" dir="rtl">
-                          <span className="truncate text-right">
-                            בעלים: {(() => {
-                              const ownerProfile = profiles.find(p => p.id === biz.owner_id);
-                              if (ownerProfile) {
-                                return ownerProfile.full_name 
-                                  ? `${ownerProfile.full_name} (${ownerProfile.email})` 
-                                  : ownerProfile.email;
-                              }
-                              return biz.owner_id || "אין שיוך";
-                            })()}
-                          </span>
-                          <div className="w-5 h-5 rounded-md bg-teal-100 flex items-center justify-center text-teal-700 shrink-0">
-                            <Mail size={12} />
-                          </div>
-                        </div>
-                      )}
-                      <div className="text-gray-500 text-sm flex items-center gap-2 justify-end">
-                        <span className="font-semibold">{biz.address}</span>
-                        <div className="w-7 h-7 rounded-lg bg-teal-50/60 flex items-center justify-center text-teal-600 shrink-0">
-                          <MapPin size={15} />
-                        </div>
-                      </div>
+                    <div className="flex flex-col gap-5 max-h-[700px] overflow-y-auto pr-1">
+                      {filteredProfiles.filter((p: any) => p.role === "super_admin").length === 0 ? (
+                        <p className="text-gray-400 font-bold text-center py-10 text-lg">לא נמצאו מנהלי על</p>
+                      ) : (
+                        filteredProfiles.filter((p: any) => p.role === "super_admin").map((p: any) => {
+                          const isSelf = p.id === session?.user?.id;
+                          return (
+                            <div key={p.id} className="p-6 rounded-2xl border-2 border-gray-150 hover:bg-gray-50/50 transition-all bg-white shadow-sm flex flex-col gap-5 text-right">
+                              <div className="flex items-center justify-between flex-row-reverse gap-4">
+                                <div className="text-right flex-1">
+                                  <p className="font-extrabold text-gray-900 text-xl break-all">
+                                    {p.full_name || "ללא שם"}
+                                  </p>
+                                  <p className="text-xs text-gray-500 font-semibold break-all" dir="ltr">
+                                    {p.email}
+                                  </p>
+                                </div>
+                                {isSelf && (
+                                  <span className="text-xs bg-teal-50 text-teal-705 border-2 border-teal-200 px-3 py-0.5 rounded-full font-black shrink-0">אני</span>
+                                )}
+                              </div>
 
-                      {biz.phone && (
-                        <div className="text-gray-500 text-sm flex items-center gap-2 justify-end">
-                          <span dir="ltr" className="font-semibold">{biz.phone}</span>
-                          <div className="w-7 h-7 rounded-lg bg-teal-50/60 flex items-center justify-center text-teal-600 shrink-0">
-                            <Phone size={15} />
-                          </div>
-                        </div>
-                      )}
-
-                      {biz.accessibility_note && (
-                        <div className="bg-amber-50/60 border border-amber-100/80 rounded-2xl p-3.5 text-xs text-amber-900 leading-relaxed flex items-start gap-2 justify-end mt-1.5">
-                          <p className="flex-1">{biz.accessibility_note}</p>
-                          <div className="w-6 h-6 rounded-md bg-amber-100 flex items-center justify-center text-amber-700 shrink-0 mt-0.5">
-                            <Accessibility size={13} />
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Actions */}
-                  <div className="flex flex-col gap-2.5 border-t border-gray-100 pt-4 mt-auto">
-                    <div className="flex gap-2">
-                      <button
-                        onClick={() => onNavigate({ kind: "visitor", businessId: biz.id })}
-                        className="flex-1 py-3 rounded-2xl bg-gray-50 hover:bg-gray-100 border border-gray-250 text-gray-700 text-sm font-extrabold transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5"
-                      >
-                        <HelpCircle size={16} />
-                        <span>דף מבקר</span>
-                      </button>
-                      <button
-                        onClick={() => onNavigate({ kind: "dashboard", businessId: biz.id })}
-                        className="flex-1 py-3 rounded-2xl bg-gradient-to-l from-teal-600 to-teal-500 hover:from-teal-700 hover:to-teal-600 text-white text-sm font-extrabold shadow-sm hover:shadow transition-all duration-200 active:scale-95 flex items-center justify-center gap-1.5"
-                      >
-                        <TrendingUp size={16} />
-                        <span>לוח ניהול</span>
-                      </button>
-                    </div>
-
-                    <button
-                      onClick={() => handleStartEdit(biz)}
-                      className="w-full py-2.5 rounded-2xl bg-gray-50/30 hover:bg-gray-50 border border-gray-200 text-gray-600 hover:text-gray-800 text-xs font-bold transition-all duration-150 focus:outline-none"
-                    >
-                      ערוך פרטי עסק
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    ) : (
-      <div className="w-full mb-8">
-        {/* Search bar for Users */}
-        <div className="mb-6 max-w-md mr-auto w-full">
-          <input
-            type="text"
-            placeholder="חיפוש משתמש לפי אימייל או שם..."
-            value={userSearchTerm}
-            onChange={(e) => setUserSearchTerm(e.target.value)}
-            className="w-full py-2.5 px-4 rounded-2xl border border-gray-200 text-base focus:border-teal-500 focus:ring-2 focus:ring-teal-200 focus:outline-none transition-all text-right font-medium"
-          />
-        </div>
-
-        {profilesLoading ? (
-          <div className="flex flex-col items-center py-20 bg-white rounded-3xl border border-gray-150">
-            <Clock size={40} className="animate-spin text-teal-600 mb-3" />
-            <p className="text-gray-500 font-semibold">טוען משתמשים...</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 text-right w-full">
-            {/* Box 1: Super Admins */}
-            <div className="bg-white rounded-3xl shadow-md border-2 border-gray-150 p-8 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between border-b-2 border-gray-150 pb-5 mb-5 flex-row-reverse">
-                  <h3 className="text-2xl font-black text-gray-900">מנהלי על</h3>
-                  <span className="text-sm font-black bg-red-50 text-red-750 border-2 border-red-200 px-3 py-1 rounded-full">
-                    סה"כ: {filteredProfiles.filter((p: any) => p.role === "super_admin").length}
-                  </span>
-                </div>
-                
-                <div className="flex flex-col gap-5 max-h-[700px] overflow-y-auto pr-1">
-                  {filteredProfiles.filter((p: any) => p.role === "super_admin").length === 0 ? (
-                    <p className="text-gray-400 font-bold text-center py-10 text-lg">לא נמצאו מנהלי על</p>
-                  ) : (
-                    filteredProfiles.filter((p: any) => p.role === "super_admin").map((p: any) => {
-                      const isSelf = p.id === session?.user?.id;
-                      return (
-                        <div key={p.id} className="p-6 rounded-2xl border-2 border-gray-150 hover:bg-gray-50/50 transition-all bg-white shadow-sm flex flex-col gap-5 text-right">
-                          <div className="flex items-center justify-between flex-row-reverse gap-4">
-                            <p className="font-extrabold text-gray-800 text-xl break-all flex-1 text-right" dir="ltr">
-                              {p.email}
-                            </p>
-                            {isSelf && (
-                              <span className="text-xs bg-teal-50 text-teal-705 border-2 border-teal-200 px-3 py-0.5 rounded-full font-black shrink-0">אני</span>
-                            )}
-                          </div>
-                          
-                          {!isSelf && (
-                            <div className="border-t-2 border-gray-100 pt-4 w-full grid grid-cols-2 gap-2">
-                              <button
-                                onClick={() => handleUpdateUserRole(p.id, "store_admin")}
-                                className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 transition-all active:scale-95 shadow-sm"
-                              >
-                                שנמך למנהל עסק
-                              </button>
-                              <button
-                                onClick={() => handleDeleteUser(p.id)}
-                                className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-red-50 hover:bg-red-100 text-red-800 border-red-300 transition-all active:scale-95 shadow-sm"
-                              >
-                                מחק
-                              </button>
+                              {!isSelf && (
+                                <div className="border-t-2 border-gray-100 pt-4 w-full grid grid-cols-2 gap-2">
+                                  <button
+                                    onClick={() => handleUpdateUserRole(p.id, "store_admin")}
+                                    className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300 transition-all active:scale-95 shadow-sm"
+                                  >
+                                    שנמך למנהל עסק
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteUser(p.id)}
+                                    className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-red-50 hover:bg-red-100 text-red-800 border-red-300 transition-all active:scale-95 shadow-sm"
+                                  >
+                                    מחק
+                                  </button>
+                                </div>
+                              )}
                             </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Box 2: Store Admins */}
-            <div className="bg-white rounded-3xl shadow-md border-2 border-gray-150 p-8 flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between border-b-2 border-gray-150 pb-5 mb-5 flex-row-reverse">
-                  <h3 className="text-2xl font-black text-gray-900">מנהלי עסקים</h3>
-                  <span className="text-sm font-black bg-teal-50 text-teal-755 border-2 border-teal-200 px-3 py-1 rounded-full">
-                    סה"כ: {filteredProfiles.filter((p: any) => p.role !== "super_admin").length}
-                  </span>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex flex-col gap-5 max-h-[700px] overflow-y-auto pr-1">
-                  {filteredProfiles.filter((p: any) => p.role !== "super_admin").length === 0 ? (
-                    <p className="text-gray-400 font-bold text-center py-10 text-lg">לא נמצאו מנהלי עסקים</p>
-                  ) : (
-                    filteredProfiles.filter((p: any) => p.role !== "super_admin").map((p: any) => {
-                      return (
-                        <div key={p.id} className="p-6 rounded-2xl border-2 border-gray-150 hover:bg-gray-50/50 transition-all bg-white shadow-sm flex flex-col gap-5 text-right">
-                          <div className="flex items-center justify-between flex-row-reverse gap-4">
-                            <p className="font-extrabold text-gray-800 text-xl break-all flex-1 text-right" dir="ltr">
-                              {p.email}
-                            </p>
-                            {p.status === "banned" && (
-                              <span className="text-xs bg-red-50 text-red-750 border-2 border-red-200 px-3 py-0.5 rounded-full font-black shrink-0">חסום</span>
-                            )}
-                          </div>
-                          
-                          <div className="border-t-2 border-gray-100 pt-4 w-full grid grid-cols-3 gap-2">
-                            <button
-                              onClick={() => handleUpdateUserStatus(p.id, p.status === "banned" ? "active" : "banned")}
-                              className={`text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 transition-all active:scale-95 shadow-sm ${
-                                p.status === "banned"
-                                  ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
-                                  : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300"
-                              }`}
-                            >
-                              {p.status === "banned" ? "בטל חסימה" : "חסום משתמש"}
-                            </button>
-                            <button
-                              onClick={() => handleDeleteUser(p.id)}
-                              className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-red-50 hover:bg-red-100 text-red-800 border-red-300 transition-all active:scale-95 shadow-sm"
-                            >
-                              מחק
-                            </button>
-                            <button
-                              onClick={() => handleUpdateUserRole(p.id, "super_admin")}
-                              className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border-teal-300 transition-all active:scale-95 shadow-sm shrink-0"
-                            >
-                              שדרג
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
+                {/* Box 2: Store Admins */}
+                <div className="bg-white rounded-3xl shadow-md border-2 border-gray-150 p-8 flex flex-col justify-between">
+                  <div>
+                    <div className="flex items-center justify-between border-b-2 border-gray-150 pb-5 mb-5 flex-row-reverse">
+                      <h3 className="text-2xl font-black text-gray-900">מנהלי עסקים</h3>
+                      <span className="text-sm font-black bg-teal-50 text-teal-755 border-2 border-teal-200 px-3 py-1 rounded-full">
+                        סה"כ: {filteredProfiles.filter((p: any) => p.role !== "super_admin").length}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-5 max-h-[700px] overflow-y-auto pr-1">
+                      {filteredProfiles.filter((p: any) => p.role !== "super_admin").length === 0 ? (
+                        <p className="text-gray-400 font-bold text-center py-10 text-lg">לא נמצאו מנהלי עסקים</p>
+                      ) : (
+                        filteredProfiles.filter((p: any) => p.role !== "super_admin").map((p: any) => {
+                          return (
+                            <div key={p.id} className="p-6 rounded-2xl border-2 border-gray-150 hover:bg-gray-50/50 transition-all bg-white shadow-sm flex flex-col gap-5 text-right">
+                              <div className="flex items-center justify-between flex-row-reverse gap-4">
+                                <div className="text-right flex-1">
+                                  <p className="font-extrabold text-gray-900 text-xl break-all">
+                                    {p.full_name || "ללא שם"}
+                                  </p>
+                                  <p className="text-xs text-gray-500 font-semibold break-all" dir="ltr">
+                                    {p.email}
+                                  </p>
+                                </div>
+                                {p.status === "banned" && (
+                                  <span className="text-xs bg-red-50 text-red-750 border-2 border-red-200 px-3 py-0.5 rounded-full font-black shrink-0">חסום</span>
+                                )}
+                              </div>
+
+                              <div className="border-t-2 border-gray-100 pt-4 w-full grid grid-cols-3 gap-2">
+                                <button
+                                  onClick={() => handleUpdateUserStatus(p.id, p.status === "banned" ? "active" : "banned")}
+                                  className={`text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 transition-all active:scale-95 shadow-sm ${p.status === "banned"
+                                      ? "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300"
+                                      : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-300"
+                                    }`}
+                                >
+                                  {p.status === "banned" ? "בטל חסימה" : "חסום משתמש"}
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteUser(p.id)}
+                                  className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-red-50 hover:bg-red-100 text-red-800 border-red-300 transition-all active:scale-95 shadow-sm"
+                                >
+                                  מחק
+                                </button>
+                                <button
+                                  onClick={() => handleUpdateUserRole(p.id, "super_admin")}
+                                  className="text-xs sm:text-sm font-black py-3 px-1 rounded-2xl border-2 bg-teal-50 hover:bg-teal-100 text-teal-800 border-teal-300 transition-all active:scale-95 shadow-sm shrink-0"
+                                >
+                                  שדרג
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
           </div>
-        )}
-      </div>
-    )
-  }
+        )
+      }
     </div>
   );
 }
@@ -1455,8 +1543,8 @@ function VisitorPage({ businessId }: { businessId: string }) {
                       type="button"
                       onClick={() => setSelectedType(svc.id)}
                       className={`flex flex-col items-center justify-center gap-2 py-4 px-3 rounded-2xl border-2 text-base font-bold transition-all duration-200 focus:outline-none ${isSelected
-                          ? "border-teal-500 bg-teal-50 text-teal-700 shadow-md scale-102"
-                          : "border-gray-200 bg-white text-gray-600 hover:border-teal-300 hover:bg-teal-50/50"
+                        ? "border-teal-500 bg-teal-50 text-teal-700 shadow-md scale-102"
+                        : "border-gray-200 bg-white text-gray-600 hover:border-teal-300 hover:bg-teal-50/50"
                         }`}
                     >
                       <Icon size={24} />
@@ -1647,7 +1735,7 @@ function DashboardPage({
           console.log("Realtime: requests change event received:", payload);
           const newBizId = payload.new ? (payload.new as any).business_id : null;
           const oldBizId = payload.old ? (payload.old as any).business_id : null;
-          
+
           if (String(newBizId) === String(businessId) || String(oldBizId) === String(businessId)) {
             console.log("Realtime Match for businessId in requests, refetching...");
             const { data } = await supabase
@@ -1683,7 +1771,7 @@ function DashboardPage({
           console.log("Realtime: likes change event received:", payload);
           const newBizId = payload.new ? (payload.new as any).business_id : null;
           const oldBizId = payload.old ? (payload.old as any).business_id : null;
-          
+
           if (String(newBizId) === String(businessId) || String(oldBizId) === String(businessId)) {
             console.log("Realtime Match for businessId in likes, refetching...");
             try {
@@ -1914,8 +2002,8 @@ function DashboardPage({
         <button
           onClick={() => setActiveTab("requests")}
           className={`flex items-center gap-2 px-6 py-3 border-b-2 font-bold text-lg transition-all focus:outline-none ${activeTab === "requests"
-              ? "border-teal-600 text-teal-700 bg-teal-50/50 rounded-t-xl"
-              : "border-transparent text-gray-500 hover:text-teal-600 hover:bg-gray-50 rounded-t-xl"
+            ? "border-teal-600 text-teal-700 bg-teal-50/50 rounded-t-xl"
+            : "border-transparent text-gray-500 hover:text-teal-600 hover:bg-gray-50 rounded-t-xl"
             }`}
         >
           <Bell size={20} />
@@ -1929,8 +2017,8 @@ function DashboardPage({
         <button
           onClick={() => setActiveTab("stats")}
           className={`flex items-center gap-2 px-6 py-3 border-b-2 font-bold text-lg transition-all focus:outline-none ${activeTab === "stats"
-              ? "border-teal-600 text-teal-700 bg-teal-50/50 rounded-t-xl"
-              : "border-transparent text-gray-500 hover:text-teal-600 hover:bg-gray-50 rounded-t-xl"
+            ? "border-teal-600 text-teal-700 bg-teal-50/50 rounded-t-xl"
+            : "border-transparent text-gray-500 hover:text-teal-600 hover:bg-gray-50 rounded-t-xl"
             }`}
         >
           <TrendingUp size={20} />
@@ -2115,7 +2203,7 @@ function LoginPage({
 }: {
   onNavigate: (p: Page) => void;
   redirectPage?: Page;
-  refreshProfile: (userId: string) => Promise<any>;
+  refreshProfile: (userId: string, sessionUser?: any) => Promise<any>;
 }) {
   const [isSignUp, setIsSignUp] = useState(false);
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -2135,25 +2223,38 @@ function LoginPage({
 
     try {
       if (isSignUp) {
-        // Auth Sign Up
+        // Auth Sign Up with metadata
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email,
           password,
+          options: {
+            data: {
+              first_name: firstName.trim(),
+              last_name: lastName.trim(),
+              full_name: `${firstName.trim()} ${lastName.trim()}`,
+            }
+          }
         });
         if (signUpErr) throw signUpErr;
 
         if (data.user) {
-          // Write Profile role and full name
-          const { error: profileErr } = await supabase.from("profiles").insert({
-            id: data.user.id,
-            email: email,
-            role: role,
-            full_name: `${firstName.trim()} ${lastName.trim()}`,
-          });
-          if (profileErr) throw profileErr;
+          // Write Profile role and full name defensively
+          try {
+            const { error: profileErr } = await supabase.from("profiles").insert({
+              id: data.user.id,
+              email: email,
+              role: role,
+              full_name: `${firstName.trim()} ${lastName.trim()}`,
+            });
+            if (profileErr) {
+              console.warn("Immediate profile insertion failed (expected if email confirmation is enabled):", profileErr.message);
+            }
+          } catch (insertErr) {
+            console.warn("Error inserting profile row immediately:", insertErr);
+          }
 
           // Fetch profile into App state immediately
-          await refreshProfile(data.user.id);
+          await refreshProfile(data.user.id, data.user);
         }
 
         // Check if user is automatically logged in (confirm email is disabled)
@@ -2313,7 +2414,7 @@ function LoginPage({
                   </div>
                 </div>
               )}
-              
+
               <div>
                 <label className="block text-base font-semibold text-gray-700 mb-1">
                   כתובת אימייל
@@ -2373,7 +2474,7 @@ function LoginPage({
               >
                 {isSignUp ? "כבר יש לך חשבון? להתחברות" : "אין לך חשבון? להרשמה"}
               </button>
-              
+
               {!isSignUp && (
                 <button
                   type="button"
@@ -2444,10 +2545,10 @@ function App() {
     }
   };
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (userId: string, sessionUser?: any) => {
     try {
       const timeoutPromise = new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("Timeout")), 3000)
+        setTimeout(() => reject(new Error("Timeout")), 15000)
       );
 
       const fetchPromise = supabase
@@ -2456,8 +2557,9 @@ function App() {
         .eq("id", userId)
         .single();
 
-      const { data } = await Promise.race([fetchPromise, timeoutPromise]) as any;
-      if (data) {
+      const res = await Promise.race([fetchPromise, timeoutPromise]) as any;
+      if (res && res.data) {
+        const data = res.data;
         if (data.status === "banned" || data.status === "deleted") {
           alert(data.status === "banned" ? "חשבון זה חסום על ידי מנהל המערכת." : "חשבון זה הוסר מהמערכת.");
           await supabase.auth.signOut();
@@ -2467,6 +2569,34 @@ function App() {
         }
         setProfile(data);
         return data;
+      }
+
+      // Check if profile does not exist (PGRST116)
+      if (res && res.error && res.error.code === "PGRST116" && sessionUser) {
+        console.log("Profile not found. Automatically creating profile for user:", userId);
+        const meta = sessionUser.user_metadata;
+        const fullName = meta?.full_name || (meta?.first_name ? `${meta.first_name || ""} ${meta.last_name || ""}`.trim() : null);
+        const email = sessionUser.email;
+        const fallbackName = fullName || email?.split('@')[0] || "משתמש חדש";
+
+        const { data: newProfile, error: insertErr } = await supabase
+          .from("profiles")
+          .insert({
+            id: userId,
+            email: email,
+            role: "store_admin",
+            full_name: fallbackName,
+            status: "active"
+          })
+          .select()
+          .single();
+
+        if (insertErr) {
+          console.error("Failed to automatically create profile:", insertErr);
+        } else if (newProfile) {
+          setProfile(newProfile);
+          return newProfile;
+        }
       }
     } catch (err) {
       console.error("Error fetching profile:", err);
@@ -2481,7 +2611,7 @@ function App() {
         setSession(session);
         if (session?.user) {
           setProfileLoading(true);
-          fetchProfile(session.user.id).finally(() => setProfileLoading(false));
+          fetchProfile(session.user.id, session.user).finally(() => setProfileLoading(false));
         }
       } catch (err) {
         console.error("Session error:", err);
@@ -2498,7 +2628,7 @@ function App() {
         if (event === "SIGNED_IN" || event === "TOKEN_REFRESHED") {
           if (session?.user) {
             setProfileLoading(true);
-            fetchProfile(session.user.id).finally(() => setProfileLoading(false));
+            fetchProfile(session.user.id, session.user).finally(() => setProfileLoading(false));
           }
         } else if (event === "SIGNED_OUT") {
           setProfile(null);
@@ -2687,7 +2817,7 @@ function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-gray-100 text-right animate-fade-in">
             <h3 className="text-2xl font-extrabold text-gray-800 mb-4 text-center">עדכון סיסמה חדשה</h3>
-            
+
             {resetError && (
               <div className="bg-red-50 border border-red-200 rounded-xl p-3.5 mb-4 text-red-800 text-sm font-bold">
                 {resetError}
